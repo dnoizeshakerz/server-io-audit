@@ -423,9 +423,10 @@ for d in "${SESSION_DIRS[@]}"; do
 done
 [[ "$FOUND_SESS" -eq 0 ]] && echo "  No standard PHP session directories found."
 
-CLEAN_CNT="$(pgrep -fc 'clean_user_php_sessions|sessionclean' 2>/dev/null || echo 0)"
+CLEAN_CNT="$(pgrep -fc 'clean_user_php_sessions|sessionclean' 2>/dev/null || true)"
+CLEAN_CNT="${CLEAN_CNT:-0}"
 echo "Active PHP session cleanup processes: ${CLEAN_CNT}"
-if [[ "$CLEAN_CNT" -ge 3 ]]; then
+if [[ "$CLEAN_CNT" =~ ^[0-9]+$ && "$CLEAN_CNT" -ge 3 ]]; then
   add_crit "${CLEAN_CNT} stacked PHP session cleanup processes running concurrently"
 fi
 
@@ -446,8 +447,9 @@ SNAP_MODS="$(lsmod 2>/dev/null | grep -iE 'snapapi|veeamsnap|hcpdriver|snumbd' |
 if [[ -n "$SNAP_MODS" ]]; then
   subsec "Loaded Snapshot Kernel Modules"
   echo "$SNAP_MODS"
-  SNAP_THREADS="$(pgrep -fc 'snapapi_prht|veeamsnap' 2>/dev/null || echo 0)"
-  if [[ "$SNAP_THREADS" -gt 0 ]]; then
+  SNAP_THREADS="$(pgrep -fc 'snapapi_prht|veeamsnap' 2>/dev/null || true)"
+  SNAP_THREADS="${SNAP_THREADS:-0}"
+  if [[ "$SNAP_THREADS" =~ ^[0-9]+$ && "$SNAP_THREADS" -gt 0 ]]; then
     add_warn "Active backup snapshot kernel thread(s) detected (${SNAP_THREADS}x snapapi_prht/veeamsnap) — CoW overhead active"
   fi
 fi
@@ -483,9 +485,11 @@ for dir in /var/spool/cron /var/spool/cron/crontabs; do
     for f in "$dir"/*; do
       [[ -f "$f" ]] || continue
       CRON_FOUND=1
-      cnt="$(grep -vcE '^\s*(#|$|[A-Za-z_][A-Za-z0-9_]*=)' "$f" 2>/dev/null || echo 0)"
-      permin="$(grep -cE '^\*\s+\*\s+\*\s+\*\s+\*' "$f" 2>/dev/null || echo 0)"
-      if [[ "$cnt" -gt 0 ]]; then
+      cnt="$(grep -vcE '^[[:space:]]*(#|$|[A-Za-z_][A-Za-z0-9_]*=)' "$f" 2>/dev/null || true)"
+      cnt="${cnt:-0}"
+      permin="$(grep -cE '^\*[[:space:]]+\*[[:space:]]+\*[[:space:]]+\*[[:space:]]+\*' "$f" 2>/dev/null || true)"
+      permin="${permin:-0}"
+      if [[ "$cnt" =~ ^[0-9]+$ && "$cnt" -gt 0 ]]; then
         printf "%6d  (every-min: %3d)  %s\n" "$cnt" "$permin" "$f"
       fi
     done
@@ -497,8 +501,9 @@ for dir in /var/spool/cron /var/spool/cron/crontabs; do
   [[ -d "$dir" ]] || continue
   for f in "$dir"/*; do
     [[ -f "$f" ]] || continue
-    cnt="$(grep -vcE '^\s*(#|$|[A-Za-z_][A-Za-z0-9_]*=)' "$f" 2>/dev/null || echo 0)"
-    if [[ "$cnt" -ge 100 ]]; then
+    cnt="$(grep -vcE '^[[:space:]]*(#|$|[A-Za-z_][A-Za-z0-9_]*=)' "$f" 2>/dev/null || true)"
+    cnt="${cnt:-0}"
+    if [[ "$cnt" =~ ^[0-9]+$ && "$cnt" -ge 100 ]]; then
       add_warn "Heavy crontab: $(basename "$f") has ${cnt} active cron entries"
     fi
   done
